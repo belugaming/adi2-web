@@ -42,6 +42,7 @@ func defaultSettings() Settings {
 type Hub struct {
 	mu       sync.Mutex
 	clients  map[*websocket.Conn]chan []byte
+	anaSubs  map[*websocket.Conn]bool
 	settings Settings
 	path     string
 }
@@ -54,6 +55,19 @@ func (h *Hub) broadcast(ev map[string]any) {
 		select {
 		case ch <- b:
 		default: // 慢客户端丢消息，下次全量同步会补上
+		}
+	}
+}
+
+// 频谱数据只发给订阅了的客户端；跟不上就丢帧
+func (h *Hub) sendAna(ev map[string]any) {
+	b, _ := json.Marshal(ev)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.anaSubs {
+		select {
+		case h.clients[c] <- b:
+		default:
 		}
 	}
 }
@@ -85,6 +99,7 @@ type inMsg struct {
 	Dual   bool            `json:"dual"`
 	Params map[string]int  `json:"params"`
 	Set    json.RawMessage `json:"settings"`
+	On     bool            `json:"on"`
 }
 
 var version = "dev"
@@ -99,9 +114,10 @@ func main() {
 		return
 	}
 
-	h := &Hub{clients: map[*websocket.Conn]chan []byte{}, path: *cfg}
+	h := &Hub{clients: map[*websocket.Conn]chan []byte{}, anaSubs: map[*websocket.Conn]bool{}, path: *cfg}
 	h.loadSettings()
 	dev := NewDevice(h.broadcast)
+	ana := NewAnalyzer(dev, h.sendAna)
 
 	sub, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
@@ -121,6 +137,10 @@ func main() {
 		defer func() {
 			cancel()
 			h.mu.Lock()
+			if h.anaSubs[c] {
+				delete(h.anaSubs, c)
+				ana.Sub(false)
+			}
 			delete(h.clients, c)
 			h.mu.Unlock()
 			c.CloseNow()
@@ -183,6 +203,17 @@ func main() {
 				}
 			case "reqPreset":
 				dev.RequestPreset(m.N)
+			case "ana":
+				h.mu.Lock()
+				if m.On != h.anaSubs[c] {
+					if m.On {
+						h.anaSubs[c] = true
+					} else {
+						delete(h.anaSubs, c)
+					}
+					ana.Sub(m.On)
+				}
+				h.mu.Unlock()
 			case "refresh":
 				dev.RequestAll()
 			case "name":

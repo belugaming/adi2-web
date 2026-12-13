@@ -56,6 +56,7 @@ let ws, wsTimer;
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onmessage = ev => onMsg(JSON.parse(ev.data));
+  ws.onopen = () => { S.anaSub = false; render(); };
   ws.onclose = () => { S.conn = 'disconnected'; S.name = S.name || 'ADI-2'; render(); clearTimeout(wsTimer); wsTimer = setTimeout(connect, 1500); };
 }
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -79,6 +80,7 @@ function onMsg(m) {
     case 'status': S.status = m.b; autoSwitchPage(); break;
     case 'preset': S.presets[m.n] = { empty: m.empty, p: m.p }; if (UI.page === 'presets' && UI.presetSel === m.n && !UI.presetMod[m.n]) UI.presetEdit = null; break;
     case 'settings': S.settings = m.settings; break;
+    case 'ana': anaFrame(m); return;
   }
   render();
 }
@@ -208,8 +210,13 @@ function knob({ label, get, set, min, max, step = 1, def, fmt = String, color = 
   });
   const end = () => { drag = null; clearTimeout(lp); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  let enterT = 0;
+  el.addEventListener('pointerenter', () => { enterT = performance.now(); });
   el.addEventListener('wheel', e => {
     if (isDis() || S.settings.disableWheel) return;
+    // 页面正在滚动时划过旋钮不改值：刚进入旋钮 350ms 内、或页面 350ms 内滚动过，都让给页面滚动
+    const now = performance.now();
+    if (now - enterT < 350 || now - lastPageScroll < 350) return;
     e.preventDefault();
     const dir = e.deltaY < 0 ? 1 : -1;
     let v = get();
@@ -227,6 +234,8 @@ function knob({ label, get, set, min, max, step = 1, def, fmt = String, color = 
   }
   return el;
 }
+let lastPageScroll = 0;
+addEventListener('scroll', () => { lastPageScroll = performance.now(); }, { passive: true });
 const parseHz = s => /k$/i.test(s.trim()) ? parseFloat(s) * 1000 : parseFloat(s);
 
 // 按住连续触发（音量 -/+）
@@ -415,11 +424,11 @@ function pageOutput(out) {
     if (!P(out, 11, 0)) return setP([[L, i, v], [L + 1, i, v]]);
     setP([[side === 'R' ? L + 1 : L, i, v]]);
   };
-  const root = h('div', { class: 'cols', style: `--c:${color};--acc:${color}` });
+  const root = h('div', { class: 'outgrid', style: `--c:${color};--acc:${color}` });
   bind(() => root.classList.toggle('inactive', inactive()));
 
   // —— 音量卡 ——
-  const big = mobile() ? 176 : 190;
+  const big = mobile() ? 176 : 232;
   const vk = knob({ get: () => P(out, 12, -300), set: v => setVolume(out, v), min: -1145, max: 60, step: 5, size: big, color, track: true, noValue: true, dis: () => !!P(out, 13, 0), parse: x => parseFloat(x) * 10, label: null });
   const vnum = h('div', { class: 'vnum' }), vwarn = h('div', { class: 'vwarn' });
   bind(() => {
@@ -442,6 +451,7 @@ function pageOutput(out) {
     h('div', { class: 'card-h' }, OUTS[out].name, info(isIEM ? 'iem' : 'volume'), badge, h('span', { class: 'grow' }), select(OPT.source, () => P(out, 1, 0), v => setP([[out, 1, v]]), { width: 120 })),
     h('div', { class: 'card-b' },
       h('div', { class: 'volwrap' }, holdBtn('−', step(-5)), volKnob, holdBtn('+', step(5))),
+      miniMeters(),
       h('div', { class: 'vol-chips' },
         tbtn('Mute', () => P(out, 15, 0), v => setP([[out, 15, v]]), 'warn'),
         tbtn('Dim', () => P(out, 16, 0), v => setP([[out, 16, v]])),
@@ -492,16 +502,15 @@ function pageOutput(out) {
         lb('Polarity', 'polarity'), h('div', { class: 'row' }, h('div', { class: 'seg' }, pol(true), pol(false)), tbtn('M/S Proc', () => P(out, 6, 0), v => setP([[out, 6, v]]), 'sm')),
         lb('DC Protection', 'dcprot'), select(OPT.dcprot, () => P(out, 18, 2), v => setP([[out, 18, v]])),
         lb('De-Emphasis', 'deemph'), select(OPT.deemph, () => P(out, 10, 0), v => setP([[out, 10, v]])),
-        lb('Loopback', 'loopback'), select(OPT.loopback, () => P(out, 17, 0), v => setP([[out, 17, v]])))));
-  const ldCard = h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, sw(() => P(out, 20, 0), v => setP([[out, 20, v]])), 'Loudness', info('loudness')),
-    h('div', { class: 'card-b row', style: 'justify-content:space-around' },
+        lb('Loopback', 'loopback'), select(OPT.loopback, () => P(out, 17, 0), v => setP([[out, 17, v]]))),
+      h('div', { class: 'subhead' }, sw(() => P(out, 20, 0), v => setP([[out, 20, v]])), 'Loudness', info('loudness')),
+      h('div', { class: 'row', style: 'justify-content:space-around' },
       knob({ label: 'Bass', get: () => P(out, 21, 14), set: v => setP([[out, 21, v]]), min: 2, max: 20, def: 14, fmt: v => fmt1(v / 2), parse: x => parseFloat(x) * 2, color, dis: () => !P(out, 20, 0) }),
       knob({ label: 'Treble', get: () => P(out, 22, 14), set: v => setP([[out, 22, v]]), min: 2, max: 20, def: 14, fmt: v => fmt1(v / 2), parse: x => parseFloat(x) * 2, color, dis: () => !P(out, 20, 0) }),
-      knob({ label: 'Vol-Ref', get: () => P(out, 23, -60), set: v => setP([[out, 23, v]]), min: -180, max: -40, def: -60, fmt: v => fmt1(v / 2), parse: x => parseFloat(x) * 2, color, dis: () => !P(out, 20, 0) })));
+      knob({ label: 'Vol-Ref', get: () => P(out, 23, -60), set: v => setP([[out, 23, v]]), min: -180, max: -40, def: -60, fmt: v => fmt1(v / 2), parse: x => parseFloat(x) * 2, color, dis: () => !P(out, 20, 0) }))));
   const fCard = filterCard(out), flCard = flowCard(() => out);
-  root.append(h('div', { class: 'stack' }, volCard, mobile() ? null : advCard, mobile() ? null : ldCard),
-    h('div', { class: 'stack' }, eqCard, mobile() ? advCard : null, mobile() ? ldCard : null, fCard, flCard));
+  flCard.classList.add('span2');
+  root.append(volCard, eqCard, advCard, fCard, flCard);
   return root;
 }
 
@@ -526,7 +535,7 @@ function pageDevice() {
   const saveBtn = h('button', { class: 'btn sm', onclick: () => { UI.setupMode = UI.setupMode === 'save' ? null : 'save'; render(); } }, 'Save');
   bind(() => { loadBtn.classList.toggle('armed', UI.setupMode === 'load'); saveBtn.classList.toggle('armed', UI.setupMode === 'save'); });
   const factory = h('button', { class: 'btn sm', onclick: () => { if (confirm('载入出厂设置？当前设置会被覆盖，音量也可能变。')) { send({ t: 'req', cmd: 4, b: [0x13] }); UI.setupMode = null; } } }, 'Factory');
-  const slots = h('div', { class: 'slots' });
+  const slots = h('div', { class: 'slots s3' });
   for (let n = 1; n <= 9; n++) {
     const radio = h('div', { class: 'radio' });
     radio.onclick = () => {
@@ -540,10 +549,10 @@ function pageDevice() {
   }
   const keyDis = () => D(25, 2) === 0;
   return h('div', { class: 'stack' },
-    h('div', { class: 'grid-cards' },
+    h('div', { class: 'grid3' },
       card('Device Mode', kv(['Mute Line', select(OPT.muteLine, () => D(1, 1), v => setD(1, v)), 'muteLine'], ['Auto Standby', select(OPT.standby, () => D(2, 0), v => setD(2, v)), 'standby'],
-        ['DSD Detection', swl(() => D(3, 1), v => setD(3, v)), 'dsdDetect'], ['DSD Filter', select(OPT.dsdFilter, () => D(4, 0), v => setD(4, v)), 'dsdFilter'])),
-      card('Clock', kv(['Source', select(OPT.clock, () => D(15, 0), v => setD(15, v)), 'clock'], ['Sample Rate', srBox, 'srate'])),
+        ['DSD Detection', swl(() => D(3, 1), v => setD(3, v)), 'dsdDetect'], ['DSD Filter', select(OPT.dsdFilter, () => D(4, 0), v => setD(4, v)), 'dsdFilter'],
+        ['Clock Source', select(OPT.clock, () => D(15, 0), v => setD(15, v)), 'clock'], ['Sample Rate', srBox, 'srate'])),
       card('Hardware Keys', kv(['Remap Keys', select(OPT.remap, () => D(25, 2), v => setD(25, v)), 'remap'],
         ...[['VOL (1)', 26], ['I/O (2)', 27], ['EQ (3)', 28], ['SETUP (4)', 29]].map(([l, i]) => [l, select(OPT.keys, () => D(i, 0), v => setD(i, v), { dis: keyDis })]))),
       card('Display', kv(['Mode', select(OPT.dispMode, () => D(32, 0), v => setD(32, v)), 'dispMode'], ['Meter Color', select(OPT.meterColor, () => D(33, 0), v => setD(33, v)), 'meterColor'],
@@ -610,7 +619,7 @@ function pagePresets() {
     delete UI.presetMod[n()]; toast('已写入设备 EQ Preset ' + n()); render();
   } }, 'Store');
   bind(() => { storeBtn.classList.toggle('hl', !!UI.presetMod[n()]); storeBtn.disabled = !UI.presetMod[n()]; });
-  const slots = h('div', { class: 'slots', style: mobile() ? '' : 'grid-template-columns:1fr' });
+  const slots = h('div', { class: 'slots s4' });
   for (let i = 1; i <= 20; i++) {
     const radio = h('div', { class: 'radio', onclick: () => { if (UI.listen) listenStop(); UI.presetSel = i; render(); } });
     const num = h('span', { class: 'num' }, i);
@@ -630,7 +639,7 @@ function pagePresets() {
       h('button', { class: 'btn sm', onclick: () => loadFile(obj => { if (obj.type !== 'adi2-eq') return toast('不是 EQ 预设文件'); const d = { ...obj.p }; d['13.1'] = ((n() - 1) << 4) | (obj.dual ? 1 : 0); UI.presetMod[n()] = d; render(); }) }, '载入'),
       h('button', { class: 'btn sm', onclick: () => { const d = presetData(n()); const p = { ...d }; delete p['13.1']; download((S.eqNames[n() - 1] || 'EQ Preset ' + n()) + '.adi2eq', { type: 'adi2-eq', name: S.eqNames[n() - 1], dual: !!(d['13.1'] & 1), p }); } }, '另存为'),
       h('button', { class: 'btn sm', onclick: () => { UI.presetMod[n()] = blankPreset(n()); if (UI.listen) listenApply(); render(); } }, 'Clear')));
-  return h('div', { class: 'cols' }, ...(mobile() ? [editCard, listCard] : [listCard, editCard]));
+  return h('div', { class: 'stack' }, editCard, listCard);
 }
 // Listen：把编辑器里的 EQ 临时套到当前活动输出上，离开时恢复
 function listenStart() {
@@ -687,9 +696,8 @@ function pageSOV() {
   return h('div', { class: 'stack' },
     panelCard(),
     flowCard(() => activeOutAddr() || 3),
-    h('div', { class: 'grid-cards' },
-      h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Main Device State'), h('div', { class: 'card-b' }, tbl(['Basic Mode', 'Clock Source', 'Sample Rate'], main))),
-      h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Digital Input State'), h('div', { class: 'card-b' }, tbl(['Input', 'Sync', 'SR', 'State', 'Bits'], dig), warn))),
+    h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Device & Digital Input State'),
+      h('div', { class: 'card-b grid2' }, h('div', {}, tbl(['Basic Mode', 'Clock Source', 'Sample Rate'], main)), h('div', {}, tbl(['Input', 'Sync', 'SR', 'State', 'Bits'], dig), warn))),
     h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Output State', h('span', { class: 'grow' }), h('div', { class: 'seg' }, bF, bU)),
       h('div', { class: 'card-b' }, tbl(['Output', 'State', 'Source', 'Reference', 'Volume', 'DSP'], outs))));
 }
@@ -782,7 +790,8 @@ let built = null, builtMobile = null;
 function build() {
   binds.length = 0;
   const pg = UI.page;
-  const el = OUTS[pg] ? pageOutput(pg) : pg === 'device' ? pageDevice() : pg === 'presets' ? pagePresets() : pageSOV();
+  ANA.els = null; ANA.mini = null;
+  const el = OUTS[pg] ? pageOutput(pg) : pg === 'device' ? pageDevice() : pg === 'presets' ? pagePresets() : pg === 'ana' ? pageAna() : pageSOV();
   document.getElementById('page').replaceChildren(el);
   built = pg; builtMobile = mobile();
 }
@@ -792,6 +801,8 @@ function render() {
   raf = requestAnimationFrame(() => {
     raf = 0;
     if (built !== UI.page || builtMobile !== mobile()) build();
+    const wantAna = (UI.page === 'ana' || !!OUTS[UI.page]) && ws && ws.readyState === 1;
+    if (wantAna !== !!S.anaSub) { S.anaSub = wantAna; send({ t: 'ana', on: wantAna }); }
     for (const f of binds) f();
     document.getElementById('conn').textContent = { connected: '已连接', 'no response': '无响应：检查 RME 的 MIDI Control 设置', disconnected: '未连接' }[S.conn] || S.conn;
     document.getElementById('dot').className = 'dot ' + S.conn.replace(' ', '-');

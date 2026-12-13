@@ -14,6 +14,7 @@
 - **接口面板图**：前后面板示意，正在用的输入 / 输出接口会亮，并标出采样率、参考电平、是否被静音
 - **信号流程图**：输入 → EQ → Bass/Treble → Loudness → Crossfeed → 声像 → 音量 → DA 滤波器 → 输出级，实时显示哪一环在起作用、哪一环因为高采样率或 DSD 被跳过
 - **DA 滤波器图**：6 种滤波器的频率响应和冲激响应（按 RME 手册实测图建模、按当前采样率计算），点一下就能切换
+- **频谱分析 / 瀑布图 / 示波器 / 电平表**：R2S 录下 ADI-2 的 Loopback 信号（设备实际输出的声音，CD 光纤输入也算）实时分析；只有打开页面时才录，CPU 占用约 8%（R2S）。输出页的音量卡里也有实时电平
 - **中文说明**：每个设置旁边的 ⓘ，依据 RME 用户手册整理
 - 设置：Recall 音量、每个输出的最大音量（服务端强制）、限制音量上升速度、自动切到正在输出的通道
 - 整套设置和 EQ 预设可以存成文件、再载入
@@ -21,7 +22,7 @@
 
 ## 安装
 
-需要：Linux + systemd，ADI-2 用 USB 接在这台机器上，RME 菜单里打开 **MIDI Control**（ADI-2 DAC 在 Setup → Remap Keys/Diag 里；Pro 系列在 Device Mode 里）。固件要够新（ADI-2 DAC：FPGA 81 / DSP 61 或更高）。
+需要：Linux + systemd、alsa-utils（arecord，频谱用），ADI-2 用 USB 接在这台机器上，RME 菜单里打开 **MIDI Control**（ADI-2 DAC 在 Setup → Remap Keys/Diag 里；Pro 系列在 Device Mode 里）。固件要够新（ADI-2 DAC：FPGA 81 / DSP 61 或更高）。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/belugaming/adi2-web/main/install.sh | sudo sh

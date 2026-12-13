@@ -105,7 +105,7 @@ select.field:focus { outline: none; border-color: var(--acc); }
 .volknob { position: relative; }
 .volknob .knob { cursor: ns-resize; }
 .volcenter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
-.vnum { font-size: 34px; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+.vnum { font-size: 40px; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
 .vunit { font-size: 12px; color: var(--dim); margin-top: -2px; }
 .vwarn { font-size: 11.5px; color: var(--iem); height: 14px; }
 .stepbtn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #353941; background: var(--card2); font-size: 22px; line-height: 1; cursor: pointer; color: var(--text); touch-action: manipulation; }
@@ -252,3 +252,65 @@ table.sov td:first-child { color: var(--text); }
 .farrow { display: flex; align-items: center; color: var(--faint); font-size: 16px; }
 @media (max-width: 760px) { .farrow { display: none; } .fstep { flex-basis: 40%; } .fgraph { height: 190px; } }
 @media (max-width: 760px) { .panelsvg .plabel { font-size: 13px; } .panelsvg .pnote { font-size: 15px; } .panelsvg .ptitle { font-size: 14px; } }
+
+/* ---------- 对称布局：同一行的卡片等高，图表填满剩余空间 ---------- */
+.outgrid { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.outgrid > .card, .grid2 > .card, .grid3 > .card { display: flex; flex-direction: column; min-width: 0; }
+.span2 { grid-column: 1 / -1; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.card-b.grid2 { gap: 24px; align-items: start; }
+.card > .card-b:last-child { flex: 1; }
+/* 音量卡：内容在拉高后均匀分布 */
+.volcard > .card-b { display: flex; flex-direction: column; justify-content: space-evenly; }
+.volcard .volwrap { flex: 1; }
+/* EQ 卡、滤波器卡：曲线图吃掉多余高度 */
+.outgrid .eqgraph { flex: 1 1 auto; height: auto; min-height: 240px; }
+.outgrid .fgraph { flex: 1 1 auto; height: auto; min-height: 200px; }
+.subhead { display: flex; align-items: center; gap: 10px; margin: 18px -16px 12px; padding: 12px 16px 0; border-top: 1px solid var(--line-c); font-size: 12.5px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: #c5c9cf; }
+.slots.s4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .slots.s4 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 980px) {
+  .outgrid, .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .outgrid .eqgraph { min-height: 220px; }
+}
+@media (max-width: 760px) {
+  .grid2, .card-b.grid2 { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .outgrid, .grid3 { gap: 12px; }
+  .outgrid .eqgraph { min-height: 200px; }
+  .slots.s4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- 频谱页 ---------- */
+.agraph { width: 100%; display: block; background: #0a0a0b; border-top: 1px solid var(--line-c); flex: 1 1 auto; height: 300px; }
+.grid2 .agraph { height: 240px; }
+.anaerr { color: var(--red); font-size: 12.5px; padding: 0 16px; }
+.anaerr:not(:empty) { padding: 8px 16px; }
+.anawarn { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #f0a24a1c; border: 1px solid #f0a24a66; color: #f3c58a; border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+.anawarn[hidden] { display: none; }
+.mrow { display: grid; grid-template-columns: 18px 1fr 52px; align-items: center; gap: 10px; margin-bottom: 10px; }
+.m-ch { color: var(--dim); font-weight: 600; font-size: 12px; }
+.mbar { position: relative; height: 16px; background: #0c0d0f; border-radius: 4px; overflow: hidden; }
+.m-pk, .m-rms { position: absolute; left: 0; top: 0; bottom: 0; transition: width .05s linear; }
+.m-pk { background: linear-gradient(90deg, #2f6b4a 0%, #4f9a60 70%, #c9a43f 90%, #c0504d 100%); background-size: var(--mw, 100%) 100%; opacity: .45; }
+.m-rms { background: linear-gradient(90deg, #4fd18a 0%, #9fd38a 70%, #e8c75a 90%, #ef6b6b 100%); top: 4px; bottom: 4px; }
+.m-hold { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+.m-num { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+.m-num.over { color: var(--red); font-weight: 600; }
+.mscale { position: relative; height: 14px; margin: 0 62px 0 28px; font-size: 10px; color: var(--faint); }
+.mscale span { position: absolute; transform: translateX(-50%); }
+@media (max-width: 760px) { .agraph { height: 220px; } .grid2 .agraph { height: 180px; } }
+.minimeters { margin-top: 6px; }
+.mrow.mini { margin-bottom: 6px; grid-template-columns: 14px 1fr 44px; gap: 8px; }
+.mrow.mini .mbar { height: 8px; }
+.mrow.mini .m-rms { top: 2px; bottom: 2px; }
+.mrow.mini .m-num { font-size: 11.5px; color: var(--dim); }
+/* 信号流程：桌面一行排齐，窄屏固定列数 */
+.flow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 4px 16px 10px; }
+.farrow { display: none !important; }
+.fstep { min-width: 0; position: relative; }
+.fstep:not(:last-child)::after { content: "›"; position: absolute; right: -8px; top: 50%; transform: translate(50%, -50%); color: var(--faint); font-size: 14px; z-index: 1; }
+@media (max-width: 1100px) { .flow { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); } .fstep::after { display: none; } }
+@media (max-width: 760px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.slots.s3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .slots.s3 { grid-template-columns: minmax(0, 1fr); } }
