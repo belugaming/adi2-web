@@ -1,0 +1,4 @@
+build/
+dist/
+# RME 的协议文档和 ADI-2 Remote 帮助文本版权归 RME，只留在本地参考
+ref/
