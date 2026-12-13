@@ -33,7 +33,7 @@ case "$(uname -m)" in
   *) die "不支持的架构：$(uname -m)" ;;
 esac
 
-if command -v curl >/dev/null 2>&1; then DL="curl -fL --retry 3 -o"; else DL="wget -O"; fi
+if command -v curl >/dev/null 2>&1; then DL="curl -fsSL --retry 3 -o"; else DL="wget -qO"; fi
 URL="${GH_PROXY}https://github.com/$REPO/releases/latest/download/adi2-web-linux-$ARCH"
 TMP=$(mktemp)
 say "下载 $URL"
@@ -63,6 +63,7 @@ systemctl is-active --quiet adi2-web || { journalctl -u adi2-web -n 20 --no-page
 
 say "已安装 $("$BIN" -version)"
 grep -q "ADI-2" /proc/asound/cards 2>/dev/null || echo "   提示：现在没看到 ADI-2 设备，插上 USB 后会自动连接。"
-IPS=$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.' | head -3)
+IPS=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+[ -n "$IPS" ] || IPS=$(hostname -I 2>/dev/null | awk '{print $1}')
 for ip in ${IPS:-localhost}; do echo "   打开 http://$ip:$PORT"; done
 echo "   记得在 RME 菜单里打开 MIDI Control（ADI-2 DAC：Setup → Remap Keys/Diag）。"
