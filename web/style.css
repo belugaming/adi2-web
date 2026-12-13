@@ -204,3 +204,51 @@ table.sov td:first-child { color: var(--text); }
   .slots { grid-template-columns: 1fr; }
   .vol-chips { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------- 说明按钮 ---------- */
+.info { width: 17px; height: 17px; border-radius: 50%; border: 1px solid #4a4f58; background: none; color: var(--dim); font: italic 600 10.5px/1 Georgia, serif; cursor: pointer; padding: 0; margin-left: 5px; flex: none; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; text-transform: none; }
+.info:hover { color: var(--text); border-color: var(--dim); }
+.lblh { display: inline-flex; align-items: center; }
+.helptext p { margin: 0 0 8px; font-size: 14px; line-height: 1.6; color: #d4d7db; }
+.dlg.help { max-width: 520px; }
+
+/* ---------- DA 滤波器图 ---------- */
+.fgraph { width: 100%; height: 220px; display: block; background: #0a0a0b; border-top: 1px solid var(--line-c); }
+.flegend { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
+.fchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; border: 1px solid #353941; background: var(--card2); color: var(--dim); cursor: pointer; font-size: 12.5px; }
+.fchip i { width: 10px; height: 10px; border-radius: 50%; background: var(--fc); opacity: .6; }
+.fchip.on { color: var(--text); border-color: var(--fc); background: color-mix(in srgb, var(--fc) 16%, var(--card2)); }
+.fchip.on i { opacity: 1; }
+
+/* ---------- 接口面板 ---------- */
+.panelwrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.panelsvg { width: 100%; height: auto; display: block; }
+.panelsvg .chassis { fill: #2a2d32; stroke: #3a3e45; }
+.panelsvg .ptitle { fill: var(--dim); font-size: 11px; }
+.panelsvg .plabel { fill: #9aa0a8; font-size: 10px; letter-spacing: .5px; }
+.panelsvg .pnote { font-size: 11px; font-weight: 600; }
+.panelsvg .lcd { fill: #0b0c0e; stroke: #444; }
+.panelsvg .lcdbig { fill: #e8e8e8; font-size: 22px; font-weight: 300; }
+.panelsvg .lcdsmall { fill: #8fd3d3; font-size: 11px; }
+.panelsvg .key { fill: #3a3e45; stroke: #4c5159; }
+.panelsvg .enc { fill: #17181b; stroke: #50555d; stroke-width: 2; }
+.panelsvg .enc.big { stroke-width: 3; }
+.panelsvg .btnc { fill: #3a1c1c; stroke: #7a3a3a; stroke-width: 2; }
+.panelsvg .jack { fill: #1a1b1e; stroke: #5a5f67; stroke-width: 2; transition: stroke .2s, filter .2s; }
+.panelsvg .hole { fill: #050505; }
+.panelsvg .lit .jack, .panelsvg .lit.btnc { stroke: var(--lc); stroke-width: 3; filter: drop-shadow(0 0 6px var(--lc)); }
+.panelsvg .lit.btnc { fill: #1d3a1d; }
+.panelsvg .dimmed .jack { stroke-dasharray: 4 3; opacity: .6; }
+@media (max-width: 980px) { .panelwrap { grid-template-columns: 1fr; } }
+
+/* ---------- 信号流程 ---------- */
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; padding: 4px 16px 10px; }
+.fstep { flex: 1 1 110px; min-width: 104px; background: #17191c; border: 1px solid #2c3036; border-radius: 10px; padding: 8px 10px; cursor: pointer; opacity: .55; }
+.fstep.on { opacity: 1; border-color: color-mix(in srgb, var(--acc) 55%, #2c3036); background: color-mix(in srgb, var(--acc) 9%, #17191c); }
+.fstep.warn { border-color: #f0a24a88; opacity: 1; }
+.fname { font-size: 12.5px; font-weight: 600; }
+.fsub { font-size: 11.5px; color: var(--dim); margin-top: 2px; word-break: break-word; }
+.fwhy { font-size: 11px; color: var(--iem); margin-top: 4px; }
+.farrow { display: flex; align-items: center; color: var(--faint); font-size: 16px; }
+@media (max-width: 760px) { .farrow { display: none; } .fstep { flex-basis: 40%; } .fgraph { height: 190px; } }
+@media (max-width: 760px) { .panelsvg .plabel { font-size: 13px; } .panelsvg .pnote { font-size: 15px; } .panelsvg .ptitle { font-size: 14px; } }

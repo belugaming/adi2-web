@@ -397,9 +397,9 @@ function eqBlock({ getEq, setEq, sideGet, sideSet, dualGet, dualSet, withEQ, wit
     bandCol(5, BAND_COLORS[4], 17, 18, 19, 200, 50),
     btCol('Treble', 24, 25, 26, 3000, 10000, 'r'));
   const bar = h('div', { class: 'eqopts' },
-    h('div', { class: 'row' }, h('div', { class: 'seg' }, dualBtn, lBtn, rBtn)),
-    h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Band 1'), select(OPT.b1type, () => eq(3), v => set(3, v), { width: 104 })),
-    h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Band 5'), select(OPT.b5type, () => eq(16), v => set(16, v), { width: 104 })),
+    h('div', { class: 'row' }, h('div', { class: 'seg' }, dualBtn, lBtn, rBtn), info('dualeq')),
+    h('div', { class: 'row' }, lb('Band 1', 'band1'), select(OPT.b1type, () => eq(3), v => set(3, v), { width: 104 })),
+    h('div', { class: 'row' }, lb('Band 5', 'band5'), select(OPT.b5type, () => eq(16), v => set(16, v), { width: 104 })),
     ...opts());
   return [cv, grid, bar];
 }
@@ -439,7 +439,7 @@ function pageOutput(out) {
   const balTxt = h('span', { class: 'small', style: 'min-width:36px;text-align:right;font-variant-numeric:tabular-nums' });
   bind(() => { const v = P(out, 14, 0); if (document.activeElement !== bal) bal.value = v; balTxt.textContent = v === 0 ? 'C' : (v < 0 ? 'L ' + (-v / 100).toFixed(2) : 'R ' + (v / 100).toFixed(2)); });
   const volCard = h('div', { class: 'card volcard' },
-    h('div', { class: 'card-h' }, OUTS[out].name, badge, h('span', { class: 'grow' }), select(OPT.source, () => P(out, 1, 0), v => setP([[out, 1, v]]), { width: 120 })),
+    h('div', { class: 'card-h' }, OUTS[out].name, info(isIEM ? 'iem' : 'volume'), badge, h('span', { class: 'grow' }), select(OPT.source, () => P(out, 1, 0), v => setP([[out, 1, v]]), { width: 120 })),
     h('div', { class: 'card-b' },
       h('div', { class: 'volwrap' }, holdBtn('−', step(-5)), volKnob, holdBtn('+', step(5))),
       h('div', { class: 'vol-chips' },
@@ -449,9 +449,9 @@ function pageOutput(out) {
         h('button', { class: 'btn', onclick: () => setVolume(out, S.settings.recall?.[out] ?? -300) }, 'Recall'),
         linkBtn),
       h('div', { class: 'kv-list', style: 'margin-top:16px' },
-        isIEM ? null : [h('span', { class: 'lbl' }, 'Ref. Level'), h('div', { class: 'row' }, tbtn('Auto', () => P(out, 3, 1), v => setP([[out, 3, v]]), 'sm'),
+        isIEM ? null : [lb(isLine ? 'Ref. Level' : 'Power', isLine ? 'ref' : 'hipower'), h('div', { class: 'row' }, tbtn('Auto', () => P(out, 3, 1), v => setP([[out, 3, v]]), 'sm'),
           select(isLine ? OPT.refLine : OPT.refPhones, () => P(out, 2, 0), v => setP([[out, 2, v]]), { width: 100 }))],
-        h('span', { class: 'lbl' }, 'Balance'), h('div', { class: 'row' }, bal, balTxt))));
+        lb('Balance', 'balance'), h('div', { class: 'row' }, bal, balTxt))));
 
   // —— EQ 卡 ——
   const presetOpts = () => ['Manual (last dialed)', 'Temp', ...S.eqNames.map((n, i) => (i + 1) + '  ' + (n || 'EQ Preset ' + (i + 1))), 'clear'];
@@ -460,13 +460,13 @@ function pageOutput(out) {
     dualGet: () => P(out, 11, 0), dualSet: v => setP([[out, 11, v]]),
     withEQ: () => !!P(L, 2, 0), withBT: () => !!P(L, 20, 1),
     opts: () => [
-      h('div', { class: 'row' }, sw(() => P(L, 20, 1), v => setP([[L, 20, v]]), 'bt'), h('span', { class: 'lbl' }, 'Bass / Treble')),
+      h('div', { class: 'row' }, sw(() => P(L, 20, 1), v => setP([[L, 20, v]]), 'bt'), lb('Bass / Treble', 'bt')),
       h('div', { class: 'row' }, sw(() => P(L, 27, 0), v => setP([[L, 27, v]]), 'bt'), h('span', { class: 'lbl' }, 'B/T 随预设载入')),
     ],
   });
   const eqCard = h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, sw(() => P(L, 2, 0), v => setP([[L, 2, v]])), 'Parametric EQ', h('span', { class: 'grow' }),
-      select(presetOpts, () => P(L, 28, 0), v => setP([[L, 28, v]]), { width: 150 }),
+    h('div', { class: 'card-h' }, sw(() => P(L, 2, 0), v => setP([[L, 2, v]])), 'Parametric EQ', info('eq'), h('span', { class: 'grow' }),
+      select(presetOpts, () => P(L, 28, 0), v => setP([[L, 28, v]]), { width: 150 }), info('preset'),
       h('button', { class: 'btn sm', onclick: () => storeChannelEQ(out) }, 'Store')),
     cv, grid, bar);
 
@@ -481,26 +481,27 @@ function pageOutput(out) {
     bind(() => b.classList.toggle('on', has(P(out, 7, 0))));
     return b;
   };
-  const advCard = h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Advanced'),
+  const advCard = h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Advanced', h('span', { class: 'grow' }), h('span', { class: 'norm' }, 'Width'), info('width'), h('span', { class: 'norm' }, 'Crossfeed'), info('crossfeed'), h('span', { class: 'norm' }, 'M/S'), info('ms')),
     h('div', { class: 'card-b' },
       h('div', { class: 'row', style: 'justify-content:space-around;margin-bottom:14px' },
         knob({ label: 'Width', get: () => P(out, 5, 100), set: v => setP([[out, 5, v]]), min: -100, max: 100, def: 100, fmt: v => (v / 100).toFixed(2), parse: x => parseFloat(x) * 100, color }),
         knob({ label: 'Crossfeed', get: () => P(out, 8, 0), set: v => setP([[out, 8, v]]), min: 0, max: 5, def: 0, fmt: v => v ? String(v) : 'Off', color })),
       h('div', { class: 'kv-list' },
-        h('span', { class: 'lbl' }, 'DA Filter'), select(OPT.filter, () => P(out, 9, 0), v => setP([[out, 9, v]])),
-        h('span', { class: 'lbl' }, 'Mono'), select(OPT.mono, () => P(out, 4, 0), v => setP([[out, 4, v]])),
-        h('span', { class: 'lbl' }, 'Polarity'), h('div', { class: 'row' }, h('div', { class: 'seg' }, pol(true), pol(false)), tbtn('M/S Proc', () => P(out, 6, 0), v => setP([[out, 6, v]]), 'sm')),
-        h('span', { class: 'lbl' }, 'DC Protection'), select(OPT.dcprot, () => P(out, 18, 2), v => setP([[out, 18, v]])),
-        h('span', { class: 'lbl' }, 'De-Emphasis'), select(OPT.deemph, () => P(out, 10, 0), v => setP([[out, 10, v]])),
-        h('span', { class: 'lbl' }, 'Loopback'), select(OPT.loopback, () => P(out, 17, 0), v => setP([[out, 17, v]])))));
+        lb('DA Filter', 'filter'), select(OPT.filter, () => P(out, 9, 0), v => setP([[out, 9, v]])),
+        lb('Mono', 'mono'), select(OPT.mono, () => P(out, 4, 0), v => setP([[out, 4, v]])),
+        lb('Polarity', 'polarity'), h('div', { class: 'row' }, h('div', { class: 'seg' }, pol(true), pol(false)), tbtn('M/S Proc', () => P(out, 6, 0), v => setP([[out, 6, v]]), 'sm')),
+        lb('DC Protection', 'dcprot'), select(OPT.dcprot, () => P(out, 18, 2), v => setP([[out, 18, v]])),
+        lb('De-Emphasis', 'deemph'), select(OPT.deemph, () => P(out, 10, 0), v => setP([[out, 10, v]])),
+        lb('Loopback', 'loopback'), select(OPT.loopback, () => P(out, 17, 0), v => setP([[out, 17, v]])))));
   const ldCard = h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, sw(() => P(out, 20, 0), v => setP([[out, 20, v]])), 'Loudness'),
+    h('div', { class: 'card-h' }, sw(() => P(out, 20, 0), v => setP([[out, 20, v]])), 'Loudness', info('loudness')),
     h('div', { class: 'card-b row', style: 'justify-content:space-around' },
       knob({ label: 'Bass', get: () => P(out, 21, 14), set: v => setP([[out, 21, v]]), min: 2, max: 20, def: 14, fmt: v => fmt1(v / 2), parse: x => parseFloat(x) * 2, color, dis: () => !P(out, 20, 0) }),
       knob({ label: 'Treble', get: () => P(out, 22, 14), set: v => setP([[out, 22, v]]), min: 2, max: 20, def: 14, fmt: v => fmt1(v / 2), parse: x => parseFloat(x) * 2, color, dis: () => !P(out, 20, 0) }),
       knob({ label: 'Vol-Ref', get: () => P(out, 23, -60), set: v => setP([[out, 23, v]]), min: -180, max: -40, def: -60, fmt: v => fmt1(v / 2), parse: x => parseFloat(x) * 2, color, dis: () => !P(out, 20, 0) })));
+  const fCard = filterCard(out), flCard = flowCard(() => out);
   root.append(h('div', { class: 'stack' }, volCard, mobile() ? null : advCard, mobile() ? null : ldCard),
-    h('div', { class: 'stack' }, eqCard, mobile() ? advCard : null, mobile() ? ldCard : null));
+    h('div', { class: 'stack' }, eqCard, mobile() ? advCard : null, mobile() ? ldCard : null, fCard, flCard));
   return root;
 }
 
@@ -518,7 +519,7 @@ function storeChannelEQ(out) {
 function pageDevice() {
   const D = (i, d) => P(12, i, d), setD = (i, v) => setP([[12, i, v]]);
   const card = (title, ...body) => h('div', { class: 'card' }, h('div', { class: 'card-h' }, ...[].concat(title)), h('div', { class: 'card-b' }, ...body));
-  const kv = (...pairs) => h('div', { class: 'kv-list' }, ...pairs.flatMap(([l, e]) => [h('span', { class: 'lbl' }, l), e]));
+  const kv = (...pairs) => h('div', { class: 'kv-list' }, ...pairs.flatMap(([l, e, key]) => [lb(l, key), e]));
   const swl = (get, set) => h('div', { class: 'row' }, sw(get, set));
   const srBox = h('div', { class: 'field-box' }); bind(() => srBox.textContent = OPT.srate[D(16, 0)] || '--');
   const loadBtn = h('button', { class: 'btn sm', onclick: () => { UI.setupMode = UI.setupMode === 'load' ? null : 'load'; render(); } }, 'Load');
@@ -540,17 +541,17 @@ function pageDevice() {
   const keyDis = () => D(25, 2) === 0;
   return h('div', { class: 'stack' },
     h('div', { class: 'grid-cards' },
-      card('Device Mode', kv(['Mute Line', select(OPT.muteLine, () => D(1, 1), v => setD(1, v))], ['Auto Standby', select(OPT.standby, () => D(2, 0), v => setD(2, v))],
-        ['DSD Detection', swl(() => D(3, 1), v => setD(3, v))], ['DSD Filter', select(OPT.dsdFilter, () => D(4, 0), v => setD(4, v))])),
-      card('Clock', kv(['Source', select(OPT.clock, () => D(15, 0), v => setD(15, v))], ['Sample Rate', srBox])),
-      card('Hardware Keys', kv(['Remap Keys', select(OPT.remap, () => D(25, 2), v => setD(25, v))],
+      card('Device Mode', kv(['Mute Line', select(OPT.muteLine, () => D(1, 1), v => setD(1, v)), 'muteLine'], ['Auto Standby', select(OPT.standby, () => D(2, 0), v => setD(2, v)), 'standby'],
+        ['DSD Detection', swl(() => D(3, 1), v => setD(3, v)), 'dsdDetect'], ['DSD Filter', select(OPT.dsdFilter, () => D(4, 0), v => setD(4, v)), 'dsdFilter'])),
+      card('Clock', kv(['Source', select(OPT.clock, () => D(15, 0), v => setD(15, v)), 'clock'], ['Sample Rate', srBox, 'srate'])),
+      card('Hardware Keys', kv(['Remap Keys', select(OPT.remap, () => D(25, 2), v => setD(25, v)), 'remap'],
         ...[['VOL (1)', 26], ['I/O (2)', 27], ['EQ (3)', 28], ['SETUP (4)', 29]].map(([l, i]) => [l, select(OPT.keys, () => D(i, 0), v => setD(i, v), { dis: keyDis })]))),
-      card('Display', kv(['Mode', select(OPT.dispMode, () => D(32, 0), v => setD(32, v))], ['Meter Color', select(OPT.meterColor, () => D(33, 0), v => setD(33, v))],
-        ['Horizontal Meter', select(OPT.horMeter, () => D(34, 0), v => setD(34, v))], ['Auto Dark', swl(() => D(35, 0), v => setD(35, v))],
-        ['Volume Screen', swl(() => D(36, 1), v => setD(36, v))], ['Lock UI', select(OPT.lockUI, () => D(37, 0), v => setD(37, v))]))),
+      card('Display', kv(['Mode', select(OPT.dispMode, () => D(32, 0), v => setD(32, v)), 'dispMode'], ['Meter Color', select(OPT.meterColor, () => D(33, 0), v => setD(33, v)), 'meterColor'],
+        ['Horizontal Meter', select(OPT.horMeter, () => D(34, 0), v => setD(34, v)), 'horMeter'], ['Auto Dark', swl(() => D(35, 0), v => setD(35, v)), 'autoDark'],
+        ['Volume Screen', swl(() => D(36, 1), v => setD(36, v)), 'volScreen'], ['Lock UI', select(OPT.lockUI, () => D(37, 0), v => setD(37, v)), 'lockUI']))),
     h('div', { class: 'card' },
-      h('div', { class: 'card-h' }, 'Setups', h('span', { class: 'grow' }), loadBtn, saveBtn, factory),
-      h('div', { class: 'row', style: 'padding:0 16px 10px' }, sw(() => D(62, 0), v => setD(62, v)), h('span', { class: 'lbl' }, '载入 Setup 时连音量一起载入（Load Volume with Setup）')),
+      h('div', { class: 'card-h' }, 'Setups', info('setups'), h('span', { class: 'grow' }), loadBtn, saveBtn, factory),
+      h('div', { class: 'row', style: 'padding:0 16px 10px' }, sw(() => D(62, 0), v => setD(62, v)), lb('载入 Setup 时连音量一起载入（Load Volume with Setup）', 'loadVol')),
       slots, h('div', { class: 'hint' }, '先点 Load 或 Save，再点圆圈选位置。双击名字可以改名。')));
 }
 
@@ -617,7 +618,7 @@ function pagePresets() {
     slots.append(h('div', { class: 'slot' }, radio, num, nameField('eq', i)));
   }
   const listCard = h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, 'EQ Presets', h('span', { class: 'grow' }),
+    h('div', { class: 'card-h' }, 'EQ Presets', info('preset'), h('span', { class: 'grow' }),
       h('button', { class: 'btn sm', onclick: () => { UI.clip = structuredClone(presetData(n())); toast('已复制 ' + n()); } }, 'Copy'),
       h('button', { class: 'btn sm', onclick: () => { if (!UI.clip) return toast('还没复制'); const d = structuredClone(UI.clip); d['13.1'] = ((n() - 1) << 4) | (d['13.1'] & 1); UI.presetMod[n()] = d; render(); } }, 'Paste')),
     slots, h('div', { class: 'hint' }, '改动只在按 Store 后写进设备；红色编号表示有未保存的改动。双击名字可以改名。'));
@@ -684,6 +685,8 @@ function pageSOV() {
   });
   const tbl = (heads, body) => h('div', { class: 'tscroll' }, h('table', { class: 'sov' }, h('thead', {}, h('tr', {}, ...heads.map(t => h('th', {}, t)))), body));
   return h('div', { class: 'stack' },
+    panelCard(),
+    flowCard(() => activeOutAddr() || 3),
     h('div', { class: 'grid-cards' },
       h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Main Device State'), h('div', { class: 'card-b' }, tbl(['Basic Mode', 'Clock Source', 'Sample Rate'], main))),
       h('div', { class: 'card' }, h('div', { class: 'card-h' }, 'Digital Input State'), h('div', { class: 'card-b' }, tbl(['Input', 'Sync', 'SR', 'State', 'Bits'], dig), warn))),
