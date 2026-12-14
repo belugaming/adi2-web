@@ -790,8 +790,8 @@ let built = null, builtMobile = null;
 function build() {
   binds.length = 0;
   const pg = UI.page;
-  ANA.els = null; ANA.mini = null;
-  const el = OUTS[pg] ? pageOutput(pg) : pg === 'device' ? pageDevice() : pg === 'presets' ? pagePresets() : pg === 'ana' ? pageAna() : pageSOV();
+  ANA.els = null; ANA.mini = null; MUSIC.els = null;
+  const el = OUTS[pg] ? pageOutput(pg) : pg === 'device' ? pageDevice() : pg === 'presets' ? pagePresets() : pg === 'ana' ? pageAna() : pg === 'music' ? pageMusic() : pageSOV();
   document.getElementById('page').replaceChildren(el);
   built = pg; builtMobile = mobile();
 }

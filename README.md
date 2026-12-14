@@ -15,6 +15,7 @@
 - **信号流程图**：输入 → EQ → Bass/Treble → Loudness → Crossfeed → 声像 → 音量 → DA 滤波器 → 输出级，实时显示哪一环在起作用、哪一环因为高采样率或 DSD 被跳过
 - **DA 滤波器图**：6 种滤波器的频率响应和冲激响应（按 RME 手册实测图建模、按当前采样率计算），点一下就能切换
 - **频谱分析 / 瀑布图 / 示波器 / 电平表**：R2S 录下 ADI-2 的 Loopback 信号（设备实际输出的声音，CD 光纤输入也算）实时分析；只有打开页面时才录，CPU 占用约 8%（R2S）。输出页的音量卡里也有实时电平
+- **Music 遥控**（可选）：遥控家里一台 Mac 上的 Apple Music（播放列表、资料库搜索、封面、进度、切歌），Mac 通过 AirPlay 推到这台机器的 AirPlay 接收端再进 ADI-2；音量直接调 ADI-2。需要在 Mac 上装 music-agent（见下）
 - **中文说明**：每个设置旁边的 ⓘ，依据 RME 用户手册整理
 - 设置：Recall 音量、每个输出的最大音量（服务端强制）、限制音量上升速度、自动切到正在输出的通道
 - 整套设置和 EQ 预设可以存成文件、再载入
@@ -36,6 +37,20 @@ curl -fsSL https://raw.githubusercontent.com/belugaming/adi2-web/main/install.sh
 - 卸载：`curl -fsSL https://raw.githubusercontent.com/belugaming/adi2-web/main/install.sh | sudo sh -s -- --uninstall`
 
 支持 arm64（R2S、树莓派 4/5 等）、armv7、amd64。
+
+## Music 遥控（可选）
+
+让家里一台一直开着的 Mac 用官方 Music App 放歌，手机打开网页当遥控器。声音：Mac → AirPlay → Linux 机器上的 AirPlay 接收端（比如 shairport-sync）→ ADI-2。
+
+1. 在 Mac 上（要登录着图形界面）下载并安装：
+   ```bash
+   cd /tmp && curl -fsSLO https://github.com/belugaming/adi2-web/releases/latest/download/music-agent-darwin-arm64 && curl -fsSLO https://github.com/belugaming/adi2-web/releases/latest/download/music-agent-install.sh && sh music-agent-install.sh music-agent-darwin-arm64
+   ```
+   Intel Mac 把 `arm64` 换成 `amd64`。第一次使用时 Mac 屏幕上会问是否允许 music-agent 控制“音乐”，点“好”。
+2. 网页里打开 Music 页 →「连接设置」，地址填 `http://<Mac 的 IP>:8203`，密钥填 Mac 上 `~/Library/Application Support/adi2-music-agent/token` 的内容。密钥只存在服务器上。
+3. 无损提示：iPhone / Mac 通过 **AirPlay 2** 推流时 Apple 一律用 AAC 有损；要无损请让接收端只开**经典 AirPlay**（ALAC 16 bit / 44.1 kHz），例如 shairport-sync 的 classic 版本。
+
+脚本接口只能访问 Mac 的资料库和播放列表；Apple Music 上的歌先“添加到资料库”就能搜到。
 
 ## 原理
 

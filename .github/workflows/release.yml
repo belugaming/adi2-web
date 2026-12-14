@@ -21,6 +21,10 @@ jobs:
             case $a in armv7) GA=arm; GARM=7 ;; *) GA=$a; GARM= ;; esac
             GOOS=linux GOARCH=$GA GOARM=$GARM CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$V" -o dist/adi2-web-linux-$a .
           done
+          for a in arm64 amd64; do
+            GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$V" -o dist/music-agent-darwin-$a ./music-agent
+          done
+          cp music-agent/install.sh dist/music-agent-install.sh
           (cd dist && sha256sum * > SHA256SUMS)
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
