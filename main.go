@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,12 +25,12 @@ var webFS embed.FS
 
 // 网页端自己的设置（对应 ADI-2 Remote 的 Settings 窗口），存在 R2S 上，所有浏览器共用
 type Settings struct {
-	SwitchPage   bool           `json:"switchPage"`
-	DisableWheel bool           `json:"disableWheel"`
-	LimitRise    bool           `json:"limitRise"`
-	StoreFileEQ  bool           `json:"storeFileEQ"`
-	Recall       map[string]int `json:"recall"` // 输出地址 → 音量（0.1 dB）
-	Max          map[string]int `json:"max"`
+	SwitchPage   bool            `json:"switchPage"`
+	DisableWheel bool            `json:"disableWheel"`
+	LimitRise    bool            `json:"limitRise"`
+	StoreFileEQ  bool            `json:"storeFileEQ"`
+	Recall       map[string]int  `json:"recall"` // 输出地址 → 音量（0.1 dB）
+	Max          map[string]int  `json:"max"`
 	Link         map[string]bool `json:"link"`
 }
 
@@ -121,7 +124,7 @@ func main() {
 
 	sub, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(sub)))
+	mux.Handle("/", staticHandler(sub))
 	newMusicProxy(filepath.Join(filepath.Dir(*cfg), "music.json")).register(mux)
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -245,4 +248,35 @@ func main() {
 func itoa(i int) string {
 	b, _ := json.Marshal(i)
 	return string(b)
+}
+
+// staticHandler 给内嵌的网页文件加上内容指纹（ETag）并要求浏览器每次确认，
+// 这样升级后不会继续用缓存里的旧脚本（iOS 主屏幕 Web App 尤其容易这样）。
+func staticHandler(sub fs.FS) http.Handler {
+	etags := map[string]string{}
+	fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if b, err := fs.ReadFile(sub, p); err == nil {
+				sum := sha256.Sum256(b)
+				etags["/"+p] = `"` + hex.EncodeToString(sum[:8]) + `"`
+			}
+		}
+		return nil
+	})
+	fsrv := http.FileServer(http.FS(sub))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if strings.HasSuffix(p, "/") {
+			p += "index.html"
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		if tag, ok := etags[p]; ok {
+			w.Header().Set("ETag", tag)
+			if r.Header.Get("If-None-Match") == tag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+		fsrv.ServeHTTP(w, r)
+	})
 }
