@@ -57,17 +57,42 @@ function run(argv) {
     }
     case 'playTrack': m.play(lib.tracks.whose({ persistentID: arg.id })[0]); break;
     case 'playPlaylist': m.play(m.userPlaylists.whose({ persistentID: arg.id })[0]); break;
-    case 'playAlbum': { // 用一个专用播放列表按曲序放整张专辑
-      const name = 'Web Remote';
-      let pl = safe(() => m.userPlaylists.byName(name), null);
-      if (!pl || !safe(() => pl.name(), null)) { pl = m.UserPlaylist({ name }); m.userPlaylists.push(pl); pl = m.userPlaylists.byName(name); }
-      m.delete(pl.tracks);
-      const ts = lib.tracks.whose({ album: arg.album, albumArtist: arg.albumArtist || arg.artist })();
-      const list = ts.length ? ts : lib.tracks.whose({ album: arg.album })();
-      list.sort((a, b) => (a.discNumber() - b.discNumber()) || (a.trackNumber() - b.trackNumber()));
-      list.forEach(t => m.duplicate(t, { to: pl }));
-      const start = arg.id ? pl.tracks.whose({ persistentID: arg.id })() : [];
-      m.play(start.length ? start[0] : pl.tracks[0]);
+    case 'playAlbum': { // 用一个专用播放列表按曲序放整张专辑；任何一步失败就只放点的那首
+      let step = 'find track';
+      const pick = lib.tracks.whose({ persistentID: arg.id })();
+      try {
+        const name = 'Web Remote';
+        step = 'playlist';
+        let pl = m.userPlaylists.whose({ name: name })();
+        pl = pl.length ? pl[0] : m.make({ new: 'userPlaylist', withProperties: { name: name } });
+        step = 'clear';
+        const old = pl.tracks();
+        for (let i = old.length - 1; i >= 0; i--) old[i].delete();
+        step = 'album tracks';
+        let list = lib.tracks.whose({ album: arg.album })();
+        if (arg.artist && list.length > 1) {
+          const same = list.filter(t => safe(() => t.artist(), '') === arg.artist || safe(() => t.albumArtist(), '') === arg.artist);
+          if (same.length) list = same;
+        }
+        if (!list.length) throw new Error('album not found');
+        step = 'sort';
+        list.sort((a, b) => (safe(() => a.discNumber(), 0) - safe(() => b.discNumber(), 0)) || (safe(() => a.trackNumber(), 0) - safe(() => b.trackNumber(), 0)));
+        step = 'fill';
+        list.forEach(t => t.duplicate({ to: pl }));
+        step = 'play';
+        const ids = pl.tracks.persistentID();
+        const idx = Math.max(0, ids.indexOf(arg.id));
+        // 直接 play 某一首（尤其是 Apple Music 云端曲目）不生效，play 播放列表可以：先放列表再跳到那一首
+        m.shuffleEnabled = false;
+        m.play(pl);
+        for (let i = 0; i < idx; i++) { delay(0.3); m.nextTrack(); }
+        delay(0.8);
+        if (m.playerState() !== 'playing') m.play();
+      } catch (e) {
+        if (!pick.length) return J({ error: 'track not found' });
+        m.play(pick[0]);
+        return J({ ok: true, fallback: step + ': ' + e.message });
+      }
       break;
     }
     default: return J({ error: 'unknown command' });
@@ -264,6 +289,11 @@ func main() {
 			res = json.RawMessage(`{"ok":true}`)
 		} else {
 			res, err = a.run(req.Cmd, arg)
+			if err != nil {
+				log.Printf("command %q failed", req.Cmd)
+			} else if strings.Contains(string(res), `"fallback"`) {
+				log.Printf("command %q fell back: %s", req.Cmd, res)
+			}
 		}
 		a.mu.Lock()
 		a.stateAt = time.Time{} // 下次读状态时刷新
