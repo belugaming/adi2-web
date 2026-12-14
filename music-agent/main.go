@@ -6,11 +6,13 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -50,16 +52,43 @@ function run(argv) {
     case 'shuffle': m.shuffleEnabled = !!arg.v; break;
     case 'repeat': m.songRepeat = arg.v; break;
     case 'playlists':
-      return J(m.userPlaylists().filter(p => safe(() => !p.smart(), true) || true).map(p => ({ name: p.name(), id: p.persistentID(), n: safe(() => p.tracks.length, 0) })));
+      return J(m.userPlaylists().filter(p => safe(() => p.name(), '') !== 'Web Remote').map(p => ({ name: p.name(), id: p.persistentID(), n: safe(() => p.tracks.length, 0) })));
     case 'search': {
       const r = m.search(lib, { for: arg.q }) || [];
       return J(r.slice(0, 60).map(t => ({ name: t.name(), artist: t.artist(), album: t.album(), duration: t.duration(), id: t.persistentID() })));
+    }
+    case 'albums': { // 整个资料库按专辑汇总（批量取属性，很快）
+      const T = lib.tracks;
+      const al = T.album(), aa = T.albumArtist(), ar = T.artist(), id = T.persistentID(), yr = T.year(), da = T.dateAdded();
+      const map = new Map();
+      for (let i = 0; i < al.length; i++) {
+        if (!al[i]) continue;
+        const artist = aa[i] || ar[i] || '';
+        const key = al[i] + '\u0001' + artist;
+        let a = map.get(key);
+        if (!a) { a = { album: al[i], artist, n: 0, id: id[i], year: yr[i] || 0, added: 0 }; map.set(key, a); }
+        a.n++;
+        const t = da[i] ? da[i].getTime() : 0;
+        if (t > a.added) a.added = t;
+      }
+      return J([...map.values()]);
+    }
+    case 'albumTracks': { // 整批取属性：几次 Apple Event 搞定，不逐首查询
+      const T = lib.tracks.whose({ album: arg.album });
+      const nm = T.name(), ar = T.artist(), aa = T.albumArtist(), du = T.duration(), id = T.persistentID(), dn = T.discNumber(), tn = T.trackNumber(), yr = T.year();
+      let out = nm.map((n, i) => ({ name: n, artist: ar[i], aa: aa[i], duration: du[i], id: id[i], disc: dn[i] || 0, no: tn[i] || 0, year: yr[i] || 0 }));
+      if (arg.artist && out.length > 1) {
+        const same = out.filter(t => t.aa === arg.artist || t.artist === arg.artist);
+        if (same.length) out = same;
+      }
+      out.sort((a, b) => (a.disc - b.disc) || (a.no - b.no));
+      return J(out);
     }
     case 'playTrack': m.play(lib.tracks.whose({ persistentID: arg.id })[0]); break;
     case 'playPlaylist': m.play(m.userPlaylists.whose({ persistentID: arg.id })[0]); break;
     case 'playAlbum': { // 用一个专用播放列表按曲序放整张专辑；任何一步失败就只放点的那首
       let step = 'find track';
-      const pick = lib.tracks.whose({ persistentID: arg.id })();
+      const pick = arg.id ? lib.tracks.whose({ persistentID: arg.id })() : [];
       try {
         const name = 'Web Remote';
         step = 'playlist';
@@ -69,23 +98,26 @@ function run(argv) {
         const old = pl.tracks();
         for (let i = old.length - 1; i >= 0; i--) old[i].delete();
         step = 'album tracks';
-        let list = lib.tracks.whose({ album: arg.album })();
-        if (arg.artist && list.length > 1) {
-          const same = list.filter(t => safe(() => t.artist(), '') === arg.artist || safe(() => t.albumArtist(), '') === arg.artist);
-          if (same.length) list = same;
+        const TS = lib.tracks.whose({ album: arg.album });
+        const refs = TS(), ar = TS.artist(), aa = TS.albumArtist(), dn = TS.discNumber(), tn = TS.trackNumber();
+        let idx2 = refs.map((_, i) => i);
+        if (arg.artist && idx2.length > 1) {
+          const same = idx2.filter(i => ar[i] === arg.artist || aa[i] === arg.artist);
+          if (same.length) idx2 = same;
         }
-        if (!list.length) throw new Error('album not found');
+        if (!idx2.length) throw new Error('album not found');
         step = 'sort';
-        list.sort((a, b) => (safe(() => a.discNumber(), 0) - safe(() => b.discNumber(), 0)) || (safe(() => a.trackNumber(), 0) - safe(() => b.trackNumber(), 0)));
+        idx2.sort((a, b) => ((dn[a] || 0) - (dn[b] || 0)) || ((tn[a] || 0) - (tn[b] || 0)));
+        const list = idx2.map(i => refs[i]);
         step = 'fill';
         list.forEach(t => t.duplicate({ to: pl }));
         step = 'play';
         const ids = pl.tracks.persistentID();
-        const idx = Math.max(0, ids.indexOf(arg.id));
+        const idx = arg.id ? Math.max(0, ids.indexOf(arg.id)) : 0;
         // 直接 play 某一首（尤其是 Apple Music 云端曲目）不生效，play 播放列表可以：先放列表再跳到那一首
-        m.shuffleEnabled = false;
+        m.shuffleEnabled = !!arg.shuffle;
         m.play(pl);
-        for (let i = 0; i < idx; i++) { delay(0.3); m.nextTrack(); }
+        if (!arg.shuffle) for (let i = 0; i < idx; i++) { delay(0.3); m.nextTrack(); }
         delay(0.8);
         if (m.playerState() !== 'playing') m.play();
       } catch (e) {
@@ -118,13 +150,19 @@ const airplaySet = `on run argv
   return "ok"
 end run`
 
-// 封面：JXA 拿不到原始数据，用 AppleScript 写到临时文件
+// 封面：JXA 拿不到原始数据，用 AppleScript 按歌曲 ID 写到文件（找不到就用当前曲目）
 const artScript = `
 on run argv
-  set p to item 1 of argv
+  set pid to item 1 of argv
+  set p to item 2 of argv
   tell application "Music"
-    if (count of artworks of current track) is 0 then return "none"
-    set d to raw data of artwork 1 of current track
+    try
+      set t to (first track of library playlist 1 whose persistent ID is pid)
+    on error
+      set t to current track
+    end try
+    if (count of artworks of t) is 0 then return "none"
+    set d to raw data of artwork 1 of t
   end tell
   set f to open for access (POSIX file p) with write permission
   set eof f to 0
@@ -149,12 +187,11 @@ func osa(lang, script string, args ...string) ([]byte, error) {
 }
 
 type agent struct {
-	mu      sync.Mutex
-	state   json.RawMessage
-	stateAt time.Time
-	artID   string
-	art     []byte
-	token   string
+	mu       sync.Mutex
+	state    json.RawMessage
+	stateAt  time.Time
+	token    string
+	cacheDir string
 }
 
 func (a *agent) run(cmd string, arg any) (json.RawMessage, error) {
@@ -197,23 +234,32 @@ func (a *agent) getState() (json.RawMessage, error) {
 	return s, nil
 }
 
-func (a *agent) artwork(id string) []byte {
-	a.mu.Lock()
-	if id != "" && id == a.artID {
-		b := a.art
-		a.mu.Unlock()
+var artSem = make(chan struct{}, 2) // 同时最多 2 个 osascript 取封面
+
+// artwork 返回某首歌的封面，缩成最长边 size 像素的 JPEG，缓存在 ~/Library/Caches
+func (a *agent) artwork(id string, size int) []byte {
+	if id == "" || strings.ContainsAny(id, "/.") {
+		return nil
+	}
+	cache := filepath.Join(a.cacheDir, fmt.Sprintf("%s-%d.jpg", id, size))
+	if b, err := os.ReadFile(cache); err == nil {
 		return b
 	}
-	a.mu.Unlock()
-	tmp := filepath.Join(os.TempDir(), "music-agent-art")
-	out, err := osa("", artScript, tmp)
-	var b []byte
-	if err == nil && strings.TrimSpace(string(out)) == "ok" {
-		b, _ = os.ReadFile(tmp)
+	artSem <- struct{}{}
+	defer func() { <-artSem }()
+	if b, err := os.ReadFile(cache); err == nil { // 排队时别人已经做好了
+		return b
 	}
-	a.mu.Lock()
-	a.artID, a.art = id, b
-	a.mu.Unlock()
+	raw := cache + ".raw"
+	defer os.Remove(raw)
+	out, err := osa("", artScript, id, raw)
+	if err != nil || strings.TrimSpace(string(out)) != "ok" {
+		return nil
+	}
+	if exec.Command("/usr/bin/sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", strconv.Itoa(size), raw, "--out", cache).Run() != nil {
+		return nil
+	}
+	b, _ := os.ReadFile(cache)
 	return b
 }
 
@@ -250,7 +296,9 @@ func main() {
 	if err != nil || len(strings.TrimSpace(string(tok))) < 16 {
 		log.Fatalf("need a token file with at least 16 characters: %v", err)
 	}
-	a := &agent{token: strings.TrimSpace(string(tok))}
+	home, _ := os.UserHomeDir()
+	a := &agent{token: strings.TrimSpace(string(tok)), cacheDir: filepath.Join(home, "Library", "Caches", "adi2-music-agent")}
+	os.MkdirAll(a.cacheDir, 0755)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/state", a.auth(func(w http.ResponseWriter, r *http.Request) {
@@ -258,13 +306,17 @@ func main() {
 		writeJSON(w, s, err)
 	}))
 	mux.HandleFunc("/art", a.auth(func(w http.ResponseWriter, r *http.Request) {
-		b := a.artwork(r.URL.Query().Get("id"))
+		size, _ := strconv.Atoi(r.URL.Query().Get("s"))
+		if size < 64 || size > 1200 {
+			size = 600
+		}
+		b := a.artwork(r.URL.Query().Get("id"), size)
 		if len(b) == 0 {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", http.DetectContentType(b))
-		w.Header().Set("Cache-Control", "max-age=3600")
+		w.Header().Set("Cache-Control", "max-age=604800")
 		w.Write(b)
 	}))
 	mux.HandleFunc("/cmd", a.auth(func(w http.ResponseWriter, r *http.Request) {
@@ -283,7 +335,9 @@ func main() {
 		var res json.RawMessage
 		var err error
 		if req.Cmd == "airplay" {
-			var x struct{ Names []string `json:"names"` }
+			var x struct {
+				Names []string `json:"names"`
+			}
 			json.Unmarshal(req.Arg, &x)
 			_, err = osa("", airplaySet, x.Names...)
 			res = json.RawMessage(`{"ok":true}`)
